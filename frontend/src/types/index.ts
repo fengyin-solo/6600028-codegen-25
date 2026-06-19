@@ -9,6 +9,20 @@ export interface Particle {
   fy: number;
 }
 
+export interface BoundaryMaterial {
+  restitution: number;
+  adhesion: number;
+}
+
+export interface BoundaryMaterials {
+  top: BoundaryMaterial;
+  bottom: BoundaryMaterial;
+  left: BoundaryMaterial;
+  right: BoundaryMaterial;
+}
+
+export type BoundarySide = 'top' | 'bottom' | 'left' | 'right';
+
 export interface SimParams {
   gravity: number;
   viscosity: number;
@@ -19,6 +33,7 @@ export interface SimParams {
   dt: number;
   damping: number;
   boundaryStiffness: number;
+  boundaries: BoundaryMaterials;
 }
 
 export interface Preset {

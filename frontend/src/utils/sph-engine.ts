@@ -1,4 +1,9 @@
-import type { Particle, SimParams, Preset } from '../types'
+import type { Particle, SimParams, Preset, BoundaryMaterial } from '../types'
+
+const DEFAULT_BOUNDARY: BoundaryMaterial = {
+  restitution: 0.5,
+  adhesion: 0.0,
+}
 
 export const DEFAULT_PARAMS: SimParams = {
   gravity: 9.8,
@@ -10,6 +15,12 @@ export const DEFAULT_PARAMS: SimParams = {
   dt: 0.004,
   damping: 0.5,
   boundaryStiffness: 10000,
+  boundaries: {
+    top: { ...DEFAULT_BOUNDARY },
+    bottom: { ...DEFAULT_BOUNDARY },
+    left: { ...DEFAULT_BOUNDARY },
+    right: { ...DEFAULT_BOUNDARY },
+  },
 }
 
 export const PRESETS: Preset[] = [
@@ -85,11 +96,26 @@ export class SPHEngine {
     this.width = width
     this.height = height
     this.params = { ...DEFAULT_PARAMS, ...params }
+    if (params?.boundaries) {
+      this.params.boundaries = {
+        top: { ...DEFAULT_PARAMS.boundaries.top, ...params.boundaries.top },
+        bottom: { ...DEFAULT_PARAMS.boundaries.bottom, ...params.boundaries.bottom },
+        left: { ...DEFAULT_PARAMS.boundaries.left, ...params.boundaries.left },
+        right: { ...DEFAULT_PARAMS.boundaries.right, ...params.boundaries.right },
+      }
+    } else {
+      this.params.boundaries = {
+        top: { ...DEFAULT_PARAMS.boundaries.top },
+        bottom: { ...DEFAULT_PARAMS.boundaries.bottom },
+        left: { ...DEFAULT_PARAMS.boundaries.left },
+        right: { ...DEFAULT_PARAMS.boundaries.right },
+      }
+    }
     this.cellSize = this.params.smoothingRadius
   }
 
   initParticles(config: 'dam' | 'drop' | 'fountain' | 'wave', count?: number) {
-    const n = count ?? this.particles.length || 800
+    const n = count ?? (this.particles.length || 800)
     this.particles = []
 
     switch (config) {
@@ -291,23 +317,54 @@ export class SPHEngine {
       p.x += p.vx * dt
       p.y += p.vy * dt
 
-      // Step 8: Boundary collision
+      // Step 8: Boundary collision with per-side material properties
       const margin = 5
+      const boundaries = this.params.boundaries
+
+      // Left wall
       if (p.x < margin) {
+        const overlap = margin - p.x
         p.x = margin
-        p.vx = Math.abs(p.vx) * damping
+        const adhesionForce = boundaries.left.adhesion * Math.abs(p.vy) * 0.1
+        p.vx = Math.abs(p.vx) * boundaries.left.restitution
+        p.vy = p.vy * (1 - Math.min(boundaries.left.adhesion, 0.95)) - adhesionForce * Math.sign(p.vy || 1) * 0.01
+        if (boundaries.left.adhesion > 0.5 && Math.abs(p.vx) < 5) {
+          p.vx *= 0.1
+          p.vy *= (1 - boundaries.left.adhesion * 0.3)
+        }
       }
+      // Right wall
       if (p.x > this.width - margin) {
         p.x = this.width - margin
-        p.vx = -Math.abs(p.vx) * damping
+        const adhesionForce = boundaries.right.adhesion * Math.abs(p.vy) * 0.1
+        p.vx = -Math.abs(p.vx) * boundaries.right.restitution
+        p.vy = p.vy * (1 - Math.min(boundaries.right.adhesion, 0.95)) - adhesionForce * Math.sign(p.vy || 1) * 0.01
+        if (boundaries.right.adhesion > 0.5 && Math.abs(p.vx) < 5) {
+          p.vx *= 0.1
+          p.vy *= (1 - boundaries.right.adhesion * 0.3)
+        }
       }
+      // Top wall
       if (p.y < margin) {
         p.y = margin
-        p.vy = Math.abs(p.vy) * damping
+        const adhesionForce = boundaries.top.adhesion * Math.abs(p.vx) * 0.1
+        p.vy = Math.abs(p.vy) * boundaries.top.restitution
+        p.vx = p.vx * (1 - Math.min(boundaries.top.adhesion, 0.95)) - adhesionForce * Math.sign(p.vx || 1) * 0.01
+        if (boundaries.top.adhesion > 0.5 && Math.abs(p.vy) < 5) {
+          p.vy *= 0.1
+          p.vx *= (1 - boundaries.top.adhesion * 0.3)
+        }
       }
+      // Bottom wall
       if (p.y > this.height - margin) {
         p.y = this.height - margin
-        p.vy = -Math.abs(p.vy) * damping
+        const adhesionForce = boundaries.bottom.adhesion * Math.abs(p.vx) * 0.1
+        p.vy = -Math.abs(p.vy) * boundaries.bottom.restitution
+        p.vx = p.vx * (1 - Math.min(boundaries.bottom.adhesion, 0.95)) - adhesionForce * Math.sign(p.vx || 1) * 0.01
+        if (boundaries.bottom.adhesion > 0.5 && Math.abs(p.vy) < 5) {
+          p.vy *= 0.1
+          p.vx *= (1 - boundaries.bottom.adhesion * 0.3)
+        }
       }
     }
   }

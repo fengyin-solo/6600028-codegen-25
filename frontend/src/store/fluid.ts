@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { SPHEngine, DEFAULT_PARAMS, PRESETS } from '../utils/sph-engine'
-import type { SimParams, Preset, Particle } from '../types'
+import type { SimParams, Preset, Particle, BoundarySide } from '../types'
 
 export const useFluidStore = defineStore('fluid', {
   state: () => ({
@@ -8,7 +8,15 @@ export const useFluidStore = defineStore('fluid', {
     isRunning: false,
     particleCount: 800,
     currentPreset: PRESETS[0],
-    params: { ...DEFAULT_PARAMS } as SimParams,
+    params: {
+      ...DEFAULT_PARAMS,
+      boundaries: {
+        top: { ...DEFAULT_PARAMS.boundaries.top },
+        bottom: { ...DEFAULT_PARAMS.boundaries.bottom },
+        left: { ...DEFAULT_PARAMS.boundaries.left },
+        right: { ...DEFAULT_PARAMS.boundaries.right },
+      },
+    } as SimParams,
     fps: 0,
     frameCount: 0,
     _animId: null as number | null,
@@ -32,7 +40,25 @@ export const useFluidStore = defineStore('fluid', {
     initSimulation(preset?: Preset) {
       if (preset) {
         this.currentPreset = preset
-        this.params = { ...DEFAULT_PARAMS, ...preset.params }
+        const mergedParams: Partial<SimParams> = { ...preset.params }
+        if (preset.params?.boundaries) {
+          mergedParams.boundaries = {
+            top: { ...DEFAULT_PARAMS.boundaries.top, ...preset.params.boundaries.top },
+            bottom: { ...DEFAULT_PARAMS.boundaries.bottom, ...preset.params.boundaries.bottom },
+            left: { ...DEFAULT_PARAMS.boundaries.left, ...preset.params.boundaries.left },
+            right: { ...DEFAULT_PARAMS.boundaries.right, ...preset.params.boundaries.right },
+          }
+        }
+        this.params = {
+          ...DEFAULT_PARAMS,
+          ...mergedParams,
+          boundaries: mergedParams.boundaries ?? {
+            top: { ...DEFAULT_PARAMS.boundaries.top },
+            bottom: { ...DEFAULT_PARAMS.boundaries.bottom },
+            left: { ...DEFAULT_PARAMS.boundaries.left },
+            right: { ...DEFAULT_PARAMS.boundaries.right },
+          },
+        }
         this.particleCount = preset.particleCount
       }
       const canvas = { width: 800, height: 500 }
@@ -93,6 +119,29 @@ export const useFluidStore = defineStore('fluid', {
         this.engine.params[key] = value
         if (key === 'smoothingRadius') {
           this.engine['cellSize'] = value
+        }
+      }
+    },
+    updateBoundaryParam(side: BoundarySide, key: 'restitution' | 'adhesion', value: number) {
+      this.params.boundaries[side][key] = value
+      if (this.engine) {
+        this.engine.params.boundaries[side][key] = value
+      }
+    },
+    resetBoundaries() {
+      const defaultMat = { restitution: 0.5, adhesion: 0.0 }
+      this.params.boundaries = {
+        top: { ...defaultMat },
+        bottom: { ...defaultMat },
+        left: { ...defaultMat },
+        right: { ...defaultMat },
+      }
+      if (this.engine) {
+        this.engine.params.boundaries = {
+          top: { ...defaultMat },
+          bottom: { ...defaultMat },
+          left: { ...defaultMat },
+          right: { ...defaultMat },
         }
       }
     },

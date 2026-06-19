@@ -1,9 +1,25 @@
 <script setup lang="ts">
 import { useFluidStore } from '../store/fluid'
 import { PRESETS } from '../utils/sph-engine'
-import type { Preset } from '../types'
+import type { Preset, BoundarySide } from '../types'
 
 const store = useFluidStore()
+
+const sideLabels: Record<BoundarySide, string> = {
+  top: '顶部',
+  bottom: '底部',
+  left: '左侧',
+  right: '右侧',
+}
+
+const sideColors: Record<BoundarySide, string> = {
+  top: 'text-purple-400',
+  bottom: 'text-cyan-400',
+  left: 'text-orange-400',
+  right: 'text-pink-400',
+}
+
+const sides: BoundarySide[] = ['top', 'bottom', 'left', 'right']
 
 function selectPreset(preset: Preset) {
   store.initSimulation(preset)
@@ -39,6 +55,44 @@ function onParticleCount(e: Event) {
 }
 function onDt(e: Event) {
   store.updateParam('dt', parseFloat((e.target as HTMLInputElement).value))
+}
+
+function onRestitution(side: BoundarySide, e: Event) {
+  store.updateBoundaryParam(side, 'restitution', parseFloat((e.target as HTMLInputElement).value))
+}
+
+function onAdhesion(side: BoundarySide, e: Event) {
+  store.updateBoundaryParam(side, 'adhesion', parseFloat((e.target as HTMLInputElement).value))
+}
+
+function applyBoundaryPreset(preset: 'bounce' | 'stick' | 'mixed' | 'default') {
+  switch (preset) {
+    case 'bounce':
+      sides.forEach(s => {
+        store.updateBoundaryParam(s, 'restitution', 0.95)
+        store.updateBoundaryParam(s, 'adhesion', 0.0)
+      })
+      break
+    case 'stick':
+      sides.forEach(s => {
+        store.updateBoundaryParam(s, 'restitution', 0.1)
+        store.updateBoundaryParam(s, 'adhesion', 0.9)
+      })
+      break
+    case 'mixed':
+      store.updateBoundaryParam('top', 'restitution', 0.9)
+      store.updateBoundaryParam('top', 'adhesion', 0.0)
+      store.updateBoundaryParam('bottom', 'restitution', 0.2)
+      store.updateBoundaryParam('bottom', 'adhesion', 0.85)
+      store.updateBoundaryParam('left', 'restitution', 0.7)
+      store.updateBoundaryParam('left', 'adhesion', 0.3)
+      store.updateBoundaryParam('right', 'restitution', 0.7)
+      store.updateBoundaryParam('right', 'adhesion', 0.3)
+      break
+    case 'default':
+      store.resetBoundaries()
+      break
+  }
 }
 </script>
 
@@ -157,6 +211,86 @@ function onDt(e: Event) {
           @input="onDt"
           class="w-full accent-blue-500 h-1.5"
         />
+      </div>
+    </div>
+
+    <!-- Boundary Materials -->
+    <div class="space-y-3 pt-3 border-t border-gray-700">
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">边界材质</h3>
+      </div>
+
+      <div class="grid grid-cols-4 gap-1">
+        <button
+          @click="applyBoundaryPreset('default')"
+          class="text-[10px] px-1 py-1.5 rounded bg-gray-700 hover:bg-gray-600 text-gray-300 transition"
+          title="恢复默认"
+        >
+          默认
+        </button>
+        <button
+          @click="applyBoundaryPreset('bounce')"
+          class="text-[10px] px-1 py-1.5 rounded bg-yellow-700 hover:bg-yellow-600 text-yellow-100 transition"
+          title="全反弹"
+        >
+          全反弹
+        </button>
+        <button
+          @click="applyBoundaryPreset('stick')"
+          class="text-[10px] px-1 py-1.5 rounded bg-teal-700 hover:bg-teal-600 text-teal-100 transition"
+          title="全吸附"
+        >
+          全吸附
+        </button>
+        <button
+          @click="applyBoundaryPreset('mixed')"
+          class="text-[10px] px-1 py-1.5 rounded bg-indigo-700 hover:bg-indigo-600 text-indigo-100 transition"
+          title="混合模式：顶反弹/底吸附"
+        >
+          混合
+        </button>
+      </div>
+
+      <div
+        v-for="side in sides"
+        :key="side"
+        class="bg-gray-900/60 rounded p-2.5 space-y-2 border-l-2"
+        :class="{
+          'border-purple-500': side === 'top',
+          'border-cyan-500': side === 'bottom',
+          'border-orange-500': side === 'left',
+          'border-pink-500': side === 'right',
+        }"
+      >
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold" :class="sideColors[side]">{{ sideLabels[side] }}</span>
+        </div>
+
+        <div>
+          <label class="flex justify-between text-[10px] text-gray-500 mb-0.5">
+            <span>反弹系数</span>
+            <span class="text-yellow-400 font-mono">{{ store.params.boundaries[side].restitution.toFixed(2) }}</span>
+          </label>
+          <input
+            type="range" min="0" max="1" step="0.05"
+            :value="store.params.boundaries[side].restitution"
+            @input="onRestitution(side, $event)"
+            class="w-full accent-yellow-500 h-1"
+          />
+        </div>
+
+        <div>
+          <label class="flex justify-between text-[10px] text-gray-500 mb-0.5">
+            <span>吸附系数</span>
+            <span class="text-teal-400 font-mono">{{ store.params.boundaries[side].adhesion.toFixed(2) }}</span>
+          </label>
+          <input
+            type="range" min="0" max="1" step="0.05"
+            :value="store.params.boundaries[side].adhesion"
+            @input="onAdhesion(side, $event)"
+            class="w-full accent-teal-500 h-1"
+          />
+        </div>
       </div>
     </div>
 
